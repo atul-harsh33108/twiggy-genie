@@ -1,0 +1,26 @@
+# Implementation Plan — Twiggy Genie
+
+## Phase 1 — Live MVP (Submission Ready) ✅ In Progress
+- [x] Analyze brief, rules, scoring rubric, and `twiggy_genie_v1/` dataset edge cases
+- [x] Provision fresh Supabase Postgres project (`twiggy-genie`, `ap-south-1`)
+- [x] Apply schema migration (`001_twiggy_genie_schema`) and secret-gated RPCs (`002_twiggy_genie_rpcs`)
+- [x] Seed 120 restaurants (`R001`–`R120`), 3,000 dishes (`D0001`–`D3000`), and 2 demo users
+- [x] Build core libraries (`types`, `geo`, `guardrails`, `db`, `auth`, `commerce`, `mcp-server`, `agent`)
+- [x] Build `/api/eval/token`, `/mcp`, REST routes, SSE chat, and SSE order tracker
+- [x] Build Genie Web UI with live cart, tool trace, voice input, and MCP connect modal
+- [x] Create docs (`README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `docs/*`) and test/eval scripts
+- [ ] Pass `npm run build` and local `scripts/test-mcp.mjs`
+- [ ] Create public GitHub repo (`atul-harsh33108/twiggy-genie`) & push
+- [ ] Deploy live to Vercel, configure env vars, and verify `scripts/test-mcp.mjs` against live URL
+
+## Phase 2 — M6 Evals & Hardening (Immediate Follow-Up)
+- [ ] Add `GEMINI_API_KEY` (plus optional `GROQ_API_KEY` / `OPENROUTER_API_KEY`) to `.env.local` and Vercel
+- [ ] Run `npm run eval` (25 intents) and `npm run eval -- --all` (40 intents)
+- [ ] Fix any discovered agent failure mode and document **"One eval failure and what you changed"** for the AI walkthrough
+- [ ] Commit honest M6 eval metrics into `README.md` and redeploy
+
+## Phase 3 — Bonus Polish (Post-Submission / Time Permitting)
+- [ ] Weather-aware suggestions (Open-Meteo live lookup with graceful fallback)
+- [ ] Spoken TTS replies toggle alongside Web Speech mic input
+- [ ] Shareable group order link (`/group/[code]`)
+- [ ] Unit tests covering `guardrails.ts` and `geo.ts` edge cases
