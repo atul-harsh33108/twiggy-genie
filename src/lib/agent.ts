@@ -1,4 +1,3 @@
-import { GoogleGenAI, type Interactions } from '@google/genai';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { getISTMealContext } from './geo';
@@ -56,6 +55,7 @@ function buildSystemPrompt(
     `6. **Key by dish_id:** Multiple dishes in the same restaurant can share the same name with different prices/prep times. Always pass exact \`dish_id\` (e.g. D0001) to \`add_to_cart\`.`,
     `7. **Language:** Reply naturally in English, or in Hinglish if the user writes in Hinglish (e.g. "kuch spicy veg chahiye", "bhaiya bill batao"). Keep replies crisp, structured, and helpful.`,
     `8. **Price Currency:** Always format prices in ₹ (INR).`,
+    `9. **Include Delivery Fee in Budget Caps:** Orders with subtotal under ₹300 add a ₹30 delivery fee (free at ₹300+). When the user asks for food "under ₹X" (e.g. under ₹300 or under ₹150), ensure the **final total including the ₹30 delivery fee** is ≤ ₹X (e.g. pick a dish ≤ ₹270 for a ₹300 budget, or ≤ ₹120 for a ₹150 budget) and verify with \`view_cart\`.`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -201,14 +201,21 @@ export async function runGenieAgent(
     const groqKey = process.env.GROQ_API_KEY;
     const openRouterKey = process.env.OPENROUTER_API_KEY;
 
-    // 1. Primary Provider: Google Gemini via official @google/genai Interactions API
+    // 1. Primary Provider: Google Gemini via Interactions API (gemini-3.5-flash-lite default, fast <1.5s)
     if (geminiKey) {
-      const model = process.env.GEMINI_MODEL || 'gemini-helium';
+      const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       try {
         return await runWithGemini(geminiKey, model, systemInstruction, messages, mcpTools, executeTool, emit, toolTrace);
       } catch (err) {
-        // Only fall through if a fallback key exists
-        if (!groqKey && !openRouterKey) {
+        // Quick secondary Gemini model fallback before leaving Gemini
+        if (model !== 'gemini-3.1-flash-lite') {
+          try {
+            return await runWithGemini(geminiKey, 'gemini-3.1-flash-lite', systemInstruction, messages, mcpTools, executeTool, emit, toolTrace);
+          } catch (err2) {
+            if (!groqKey && !openRouterKey) throw err2;
+            console.warn('Gemini fallback also failed:', err2 instanceof Error ? err2.message : err2);
+          }
+        } else if (!groqKey && !openRouterKey) {
           throw err;
         }
         console.warn('Gemini failed, falling back to secondary provider:', err instanceof Error ? err.message : err);
@@ -239,7 +246,7 @@ export async function runGenieAgent(
 
     // 3. Tertiary Provider: OpenRouter (OpenAI-compatible tool calling)
     if (openRouterKey) {
-      const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-001';
+      const model = process.env.OPENROUTER_MODEL || 'google/gemini-helium';
       return await runWithOpenAICompat(
         'openrouter',
         'https://openrouter.ai/api/v1/chat/completions',
@@ -280,16 +287,14 @@ async function runWithGemini(
   emit: (ev: AgentEvent) => void,
   toolTrace: ToolTraceEvent[]
 ): Promise<AgentRunResult> {
-  const ai = new GoogleGenAI({ apiKey });
-
-  const tools: Interactions.Tool[] = mcpTools.map((t) => ({
+  const tools = mcpTools.map((t) => ({
     type: 'function',
     name: t.name,
     description: t.description ?? t.name,
     parameters: normalizeJsonSchemaForProvider(t.inputSchema),
   }));
 
-  const history: Interactions.Step[] = messages.map((m) => ({
+  const history: Array<Record<string, unknown>> = messages.map((m) => ({
     type: m.role === 'user' ? 'user_input' : 'model_output',
     content: [{ type: 'text', text: m.content }],
   }));
@@ -298,35 +303,66 @@ async function runWithGemini(
   let outputTokens = 0;
   let finalReply = '';
 
-  const maxTurns = 8;
+  const maxTurns = 6;
   for (let turn = 0; turn < maxTurns; turn++) {
-    const response = await ai.interactions.create({
-      model,
-      system_instruction: systemInstruction,
-      input: history,
-      tools,
-      store: false,
+    const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        model,
+        system_instruction: systemInstruction,
+        input: history,
+        tools,
+        store: false,
+      }),
+      signal: AbortSignal.timeout(25_000),
     });
 
-    const usage = (response as { usage?: { total_input_tokens?: number; total_output_tokens?: number } }).usage;
-    inputTokens += usage?.total_input_tokens ?? 0;
-    outputTokens += usage?.total_output_tokens ?? 0;
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Gemini Interactions API error (${res.status}): ${errText.slice(0, 300)}`);
+    }
+
+    const response = (await res.json()) as {
+      steps?: Array<{
+        type?: string;
+        id?: string;
+        name?: string;
+        arguments?: Record<string, unknown>;
+        content?: Array<{ type?: string; text?: string }>;
+      }>;
+      usage?: { total_input_tokens?: number; total_output_tokens?: number };
+    };
+
+    inputTokens += response.usage?.total_input_tokens ?? 0;
+    outputTokens += response.usage?.total_output_tokens ?? 0;
 
     const steps = response.steps ?? [];
-    history.push(...steps);
+    history.push(...(steps as Array<Record<string, unknown>>));
 
-    const functionCalls = steps.filter(
-      (s): s is Interactions.FunctionCallStep => s.type === 'function_call'
-    );
+    const functionCalls = steps.filter((s) => s.type === 'function_call');
 
     if (functionCalls.length === 0) {
-      finalReply = response.output_text?.trim() || 'Done! How else can I help with your order?';
+      const textParts: string[] = [];
+      for (let i = steps.length - 1; i >= 0; i--) {
+        const s = steps[i];
+        if (s.type === 'model_output' && Array.isArray(s.content)) {
+          for (const c of s.content) {
+            if (c.type === 'text' && c.text) textParts.unshift(c.text);
+          }
+          break;
+        }
+      }
+      finalReply = textParts.join('').trim() || 'Done! How else can I help with your order?';
       emit({ type: 'text_delta', data: finalReply });
       break;
     }
 
     for (const fc of functionCalls) {
-      const args = (fc.arguments && typeof fc.arguments === 'object' ? fc.arguments : {}) as Record<string, unknown>;
+      const args = fc.arguments && typeof fc.arguments === 'object' ? fc.arguments : {};
       const result = await executeTool(fc.name ?? '', args);
       history.push({
         type: 'function_result',

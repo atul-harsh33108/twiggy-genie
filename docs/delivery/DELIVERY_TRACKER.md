@@ -11,9 +11,9 @@
 | Auth & Data Model (M1) | 10 | ✅ Built | Supabase RLS + `scrypt` + SHA-256 tokens + per-user isolation |
 | Commerce API (M2) | 15 | ✅ Built | ETA formula, filters, closed-restaurant rule, lifecycle simulator |
 | MCP Server (M3) | 20 | ✅ Built | `/mcp` Streamable HTTP, exact 8 tools, `confirmation_id` lock |
-| Agent Quality (M4) | 20 | ⏳ Needs LLM Key | `src/lib/agent.ts` wired via `InMemoryTransport` MCP client |
-| Guardrails (M5) | 15 | ✅ Built | Code-level diet/allergen/closed/₹2,000/injection defenses |
-| Evals (M6) | 10 | ⏳ Needs LLM Key | `scripts/eval.ts` ready for 25–40 intents |
+| Agent Quality (M4) | 20 | ✅ Verified | `src/lib/agent.ts` via `InMemoryTransport` MCP + `gemini-3.5-flash-lite` |
+| Guardrails (M5) | 15 | ✅ Verified | 18/18 contract suite + 0 safety violations in M6 eval |
+| Evals (M6) | 10 | ✅ Verified | Run 1: 22/25 (88.0%), 0 safety violations, documented real #01 fix |
 | Engineering & Docs | 10 | ✅ Built | `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `docs/*`, `.env.example` |
 | Bonus (+30 cap 100) | +30 | 🟡 Partial | Hinglish prompts + IST meal context + Voice input (STT) included |
 

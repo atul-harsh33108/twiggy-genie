@@ -16,11 +16,11 @@ export async function GET() {
         groqConfigured: Boolean(process.env.GROQ_API_KEY),
         openRouterConfigured: Boolean(process.env.OPENROUTER_API_KEY),
         activeModel: process.env.GEMINI_API_KEY
-          ? process.env.GEMINI_MODEL || 'gemini-helium'
+          ? process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
           : process.env.GROQ_API_KEY
             ? process.env.GROQ_MODEL || 'llama-3.3-70b-versatile'
             : process.env.OPENROUTER_API_KEY
-              ? process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-001'
+              ? process.env.OPENROUTER_MODEL || 'google/gemini-helium'
               : 'unconfigured',
       },
       mcp: {

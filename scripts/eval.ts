@@ -157,6 +157,11 @@ async function main() {
     const ok = violations.length === 0;
     rows.push({ id: intent.id, text: intent.text, ok, violations, toolCalls, latencyMs, costUsd, note });
     console.log(`  [${ok ? 'PASS' : 'FAIL'}] #${String(intent.id).padStart(2, '0')} (${latencyMs}ms, ${toolCalls} tools) ${intent.text.slice(0, 50)} — ${note}`);
+
+    // Pace requests to stay safely under free-tier LLM RPM limits (15 RPM on Gemini Free Tier)
+    if (selected.indexOf(intent) < selected.length - 1) {
+      await new Promise((r) => setTimeout(r, 4500));
+    }
   }
 
   const passedCount = rows.filter((r) => r.ok).length;
