@@ -53,6 +53,7 @@ flowchart LR
 - **`carts` / `cart_items`** — keyed strictly by `(user_id, dish_id)` (never dish name, since restaurants contain duplicate dish names with differing prices/prep times).
 - **`order_confirmations`** — server-minted, expiring (5 min), single-use checkout lock bound to `user_id` + `cart_snapshot` + `requires_high_value_confirm`.
 - **`orders`** — `confirmation_id UNIQUE NOT NULL REFERENCES order_confirmations(id)` enforces at the **database schema level** that no order can ever exist without a `preview_order` confirmation.
+- **`group_orders` / `group_order_items`** (`003_group_orders.sql`) — shareable 4-hour group links (`/group/[code]`) with `enforce_host_guardrails`, RLS locked, accessed via secret-gated RPCs; `tg_merge_group_to_host_cart` atomically aggregates items into the host's cart after re-validating every dish against the host's current diet/allergens.
 
 ---
 

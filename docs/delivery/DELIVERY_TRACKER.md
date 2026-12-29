@@ -15,7 +15,7 @@
 | Guardrails (M5) | 15 | ✅ Verified | **18/18** live MCP contract tests + **0** safety violations across M6 eval |
 | Evals (M6) | 10 | ✅ Verified | Run 1: 22/25 (88.0%) → Run 2: **25/25 (100.0%)**, 0 violations, 7.2s avg, $0.0416 |
 | Engineering & Docs | 10 | ✅ Verified | `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `docs/*`, `.env.example` |
-| Bonus (+30 cap 100) | +30 | 🟡 Partial | Hinglish prompts + IST meal context + Voice input (STT) included |
+| Bonus (+30 cap 100) | +30 | ✅ Verified | Hinglish + Voice In/Out (STT + TTS) + Live Open-Meteo Weather + Shareable Group Orders (`/group/[code]`) |
 
 ## Pre-Submission Form Checklist
 

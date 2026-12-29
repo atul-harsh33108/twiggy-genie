@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { getISTMealContext } from './geo';
+import { getCityWeather, type CityWeather } from './weather';
 import { createTwiggyMcpServer } from './mcp-server';
 import { listOrders, viewCart } from './commerce';
 import type { ToolTraceEvent, UserProfile } from './types';
@@ -28,7 +29,8 @@ export interface AgentRunResult {
 function buildSystemPrompt(
   user: UserProfile,
   pastSummary: string,
-  cartSummaryText: string
+  cartSummaryText: string,
+  weather: CityWeather | null
 ): string {
   const mealCtx = getISTMealContext();
   return [
@@ -43,6 +45,9 @@ function buildSystemPrompt(
     `- Allergens to avoid: **${user.allergens.length > 0 ? user.allergens.join(', ') : 'none'}** (STRICT — never recommend or add any dish containing these)`,
     `- Default Budget: ₹${user.budget}`,
     `- Current IST Context: ${mealCtx.meal} (${mealCtx.hour}:00 IST). ${mealCtx.hint}`,
+    weather
+      ? `- Live City Weather (${weather.city}, ${weather.source}): ${weather.tempC}°C (feels like ${weather.feelsLikeC}°C), ${weather.condition}. ${weather.foodHint}`
+      : '',
     `- Current Cart Snapshot: ${cartSummaryText}`,
     pastSummary ? `- Past Order Preferences (use for "your usual?" personalization): ${pastSummary}` : '',
     ``,
@@ -150,9 +155,10 @@ export async function runGenieAgent(
     }
   };
 
-  const [pastOrders, currentCart] = await Promise.all([
+  const [pastOrders, currentCart, weather] = await Promise.all([
     listOrders(user, 5).catch(() => []),
     viewCart(user).catch(() => null),
+    getCityWeather(user.city).catch(() => null),
   ]);
   const pastSummary = summarizePastOrders(pastOrders);
   const cartSummaryText =
@@ -160,7 +166,7 @@ export async function runGenieAgent(
       ? `${currentCart.restaurant?.name}: ${currentCart.items.map((i) => `${i.quantity}x ${i.name} [${i.dish_id}]`).join(', ')} (Total ₹${currentCart.total_amount})`
       : 'Empty';
 
-  const systemInstruction = buildSystemPrompt(user, pastSummary, cartSummaryText);
+  const systemInstruction = buildSystemPrompt(user, pastSummary, cartSummaryText, weather);
   const toolTrace: ToolTraceEvent[] = [];
 
   return withTwiggyMcpClient(user, async (mcpClient) => {

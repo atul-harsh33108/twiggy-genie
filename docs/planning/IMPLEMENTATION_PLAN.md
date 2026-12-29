@@ -20,8 +20,8 @@
 - [x] Fix Intent #01 (`OVER_BUDGET: 302 > 300`, ₹272 dish + ₹30 delivery fee) with Rule #9 in `src/lib/agent.ts` + 4.5s RPM pacing in `scripts/eval.ts`
 - [x] Commit honest M6 eval metrics into `README.md` & `ARCHITECTURE.md` and redeploy
 
-## Phase 3 — Bonus Polish (Post-Submission / Time Permitting)
-- [ ] Weather-aware suggestions (Open-Meteo live lookup with graceful fallback)
-- [ ] Spoken TTS replies toggle alongside Web Speech mic input
-- [ ] Shareable group order link (`/group/[code]`)
-- [ ] Unit tests covering `guardrails.ts` and `geo.ts` edge cases
+## Phase 3 — Bonus Features ✅ Completed
+- [x] Weather-aware suggestions (Open-Meteo live lookup with 10-min cache, graceful fallback, header pill, & Genie prompt context)
+- [x] Spoken TTS replies toggle (`autoSpeak`) + per-message Listen/Stop alongside Web Speech mic input (`en-IN`)
+- [x] Shareable group order link (`/group/[code]`) with live basket sync, code-level host guardrail enforcement, and atomic host cart import
+- [ ] Keep-alive cron for Supabase free tier & optional unit tests (`guardrails.ts` / `geo.ts`)

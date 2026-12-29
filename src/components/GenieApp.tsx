@@ -20,11 +20,19 @@ import {
   CheckCircle2,
   Loader2,
   RefreshCw,
+  Volume2,
+  VolumeX,
+  Users,
+  CloudSun,
+  CloudRain,
+  Square,
 } from 'lucide-react';
 import type { CartSummary, OrderTrackingView, ToolTraceEvent, UserProfile } from '@/lib/types';
+import type { CityWeather } from '@/lib/weather';
 import LiveOrderCard from './LiveOrderCard';
 import McpConnectDialog from './McpConnectDialog';
 import ProfileDialog from './ProfileDialog';
+import GroupOrderDialog from './GroupOrderDialog';
 
 interface ChatMessage {
   id: string;
@@ -68,8 +76,61 @@ export default function GenieApp() {
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const [showMcp, setShowMcp] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showGroup, setShowGroup] = useState(false);
   const [listening, setListening] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [weather, setWeather] = useState<CityWeather | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingId(null);
+  }, []);
+
+  const speakText = useCallback((rawText: string, messageId: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (speakingId === messageId) {
+      stopSpeaking();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const cleaned = rawText
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/[*_#`~>]/g, '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/₹/g, 'rupees ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) return;
+    const utter = new SpeechSynthesisUtterance(cleaned);
+    utter.lang = 'en-IN';
+    utter.rate = 1.02;
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.toLowerCase() === 'en-in') ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (preferred) utter.voice = preferred;
+    utter.onend = () => setSpeakingId((cur) => (cur === messageId ? null : cur));
+    utter.onerror = () => setSpeakingId((cur) => (cur === messageId ? null : cur));
+    setSpeakingId(messageId);
+    window.speechSynthesis.speak(utter);
+  }, [speakingId, stopSpeaking]);
+
+  const loadWeather = useCallback(async (targetCity: string) => {
+    try {
+      const res = await fetch(`/api/weather?city=${encodeURIComponent(targetCity)}`);
+      if (res.ok) setWeather(await res.json());
+    } catch {
+      // graceful silent fallback
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user?.city) loadWeather(user.city);
+  }, [user?.city, loadWeather]);
 
   const loadWorkspace = useCallback(async () => {
     const [cartRes, ordersRes] = await Promise.all([fetch('/api/cart'), fetch('/api/orders')]);
@@ -163,12 +224,14 @@ export default function GenieApp() {
   };
 
   const handleLogout = async () => {
+    stopSpeaking();
     await fetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setToken('');
     setCart(null);
     setOrders([]);
     setMessages([]);
+    setWeather(null);
   };
 
   const sendMessage = async (textOverride?: string) => {
@@ -180,6 +243,7 @@ export default function GenieApp() {
     const userMsg: ChatMessage = { id: `u_${Date.now()}`, role: 'user', content };
     const assistantId = `a_${Date.now()}`;
     const assistantMsg: ChatMessage = { id: assistantId, role: 'assistant', content: '', tools: [] };
+    let accumulatedReply = '';
 
     const historyForApi = [...messages, userMsg]
       .filter((m) => m.id !== 'welcome')
@@ -238,6 +302,7 @@ export default function GenieApp() {
               )
             );
           } else if (eventName === 'text_delta') {
+            accumulatedReply += String(payload);
             setMessages((prev) =>
               prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + String(payload) } : m))
             );
@@ -279,6 +344,9 @@ export default function GenieApp() {
       );
     } finally {
       setSending(false);
+      if (autoSpeak && accumulatedReply.trim()) {
+        speakText(accumulatedReply, assistantId);
+      }
     }
   };
 
@@ -509,6 +577,35 @@ export default function GenieApp() {
         </div>
 
         <div className="flex items-center gap-2">
+          {weather && (
+            <button
+              type="button"
+              onClick={() =>
+                sendMessage(
+                  `Suggest something great to eat for ${weather.tempC}°C ${weather.condition.toLowerCase()} weather during ${weather.mealContext.meal} right now.`
+                )
+              }
+              title={weather.foodHint}
+              className="hidden items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 md:inline-flex"
+            >
+              {weather.isRainy ? (
+                <CloudRain className="h-3.5 w-3.5 text-sky-600" />
+              ) : (
+                <CloudSun className="h-3.5 w-3.5 text-amber-500" />
+              )}
+              <span>
+                {weather.tempC}°C · {weather.condition}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowGroup(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            <Users className="h-3.5 w-3.5 text-orange-600" />
+            <span className="hidden sm:inline">Group Order</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowProfile(true)}
@@ -547,6 +644,20 @@ export default function GenieApp() {
                   Quick Prompts
                 </p>
                 <div className="flex flex-wrap gap-2">
+                  {weather && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        sendMessage(
+                          `It is ${weather.tempC}°C and ${weather.condition.toLowerCase()} in ${weather.city} right now. Suggest something ideal for ${weather.mealContext.meal}!`
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-800 transition hover:bg-sky-100"
+                    >
+                      {weather.isRainy ? <CloudRain className="h-3.5 w-3.5" /> : <CloudSun className="h-3.5 w-3.5 text-amber-500" />}
+                      {weather.tempC}°C {weather.condition}: Suggest for now
+                    </button>
+                  )}
                   {STARTER_PROMPTS.map((p) => (
                     <button
                       key={p}
@@ -628,8 +739,32 @@ export default function GenieApp() {
                       </div>
                     )}
 
-                    {m.providerMeta && (
-                      <span className="px-1 text-[10px] text-stone-400">{m.providerMeta}</span>
+                    {(m.providerMeta || (m.role === 'assistant' && m.content)) && (
+                      <div className="flex items-center gap-2 px-1">
+                        {m.role === 'assistant' && m.content && (
+                          <button
+                            type="button"
+                            onClick={() => speakText(m.content, m.id)}
+                            title={speakingId === m.id ? 'Stop reading' : 'Read aloud (TTS)'}
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-stone-500 hover:bg-stone-200/70 hover:text-stone-800"
+                          >
+                            {speakingId === m.id ? (
+                              <>
+                                <Square className="h-2.5 w-2.5 fill-current text-orange-600" />
+                                Stop
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="h-3 w-3" />
+                                Listen
+                              </>
+                            )}
+                          </button>
+                        )}
+                        {m.providerMeta && (
+                          <span className="text-[10px] text-stone-400">{m.providerMeta}</span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -651,7 +786,7 @@ export default function GenieApp() {
                 type="button"
                 onClick={toggleVoice}
                 aria-label="Voice input"
-                title="Voice ordering (Web Speech API)"
+                title="Voice input (Speech-to-Text)"
                 className={`rounded-xl border p-2.5 transition ${
                   listening
                     ? 'border-rose-300 bg-rose-50 text-rose-600 animate-pulse'
@@ -659,6 +794,22 @@ export default function GenieApp() {
                 }`}
               >
                 {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (autoSpeak) stopSpeaking();
+                  setAutoSpeak((v) => !v);
+                }}
+                aria-label={autoSpeak ? 'Disable auto voice replies' : 'Enable auto voice replies'}
+                title={autoSpeak ? 'Auto-speak ON (click to mute)' : 'Auto-speak OFF (read replies aloud)'}
+                className={`rounded-xl border p-2.5 transition ${
+                  autoSpeak
+                    ? 'border-orange-300 bg-orange-50 text-orange-700'
+                    : 'border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100'
+                }`}
+              >
+                {autoSpeak ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
               </button>
               <input
                 type="text"
@@ -831,6 +982,17 @@ export default function GenieApp() {
       </div>
 
       <McpConnectDialog open={showMcp} onClose={() => setShowMcp(false)} token={token} />
+      <GroupOrderDialog
+        open={showGroup}
+        onClose={() => setShowGroup(false)}
+        user={user}
+        cartRestaurantId={cart?.restaurant?.id}
+        onImported={(importedCart, groupTitle) => {
+          setCart(importedCart);
+          setSideTab('cart');
+          sendMessage(`I just imported our group order "${groupTitle}" into my cart. Please preview the order so we can confirm.`);
+        }}
+      />
       <ProfileDialog
         open={showProfile}
         onClose={() => setShowProfile(false)}

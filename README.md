@@ -21,7 +21,10 @@
 | **G1 — Streaming Tool Trace** | ✅ Done | Real-time SSE streaming replies with expandable tool-call trace pills |
 | **G2 — Preference Memory** | ✅ Done | Injects recent order history into Genie context |
 | **G3 — Live Order Tracking (SSE)** | ✅ Done | Embedded live tracker card pushed via `/api/orders/[id]/stream` |
-| **Bonus — Hinglish & Voice Input** | ✅ Done | Natural Hinglish prompts + Web Speech API voice input in Genie composer + IST meal-time context |
+| **Bonus — Voice (Speech In & Out)** | ✅ Done | Browser Web Speech API mic input (STT) + auto-speak toggle & per-message **Listen / Stop** TTS replies (`en-IN` voice) |
+| **Bonus — Hinglish** | ✅ Done | Natural Hinglish prompts and bilingual responses |
+| **Bonus — Weather & Time-of-Day** | ✅ Done | Live city weather via Open-Meteo (10-min cache + graceful fallback) + IST meal-time context fed into Genie & header weather pill |
+| **Bonus — Shareable Group Orders** | ✅ Done | Host creates a share link (`/group/[code]`); friends add items without signing in while enforcing host diet/allergen guardrails in code; host atomically imports into cart |
 
 ---
 
